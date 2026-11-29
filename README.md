@@ -2,6 +2,16 @@
 
 **Plataforma multi-tienda para gestionar créditos comerciales de pequeños negocios.**
 
+<p align="center">
+  <img alt="React" src="https://img.shields.io/badge/React-149ECA?style=for-the-badge&amp;logo=react&amp;logoColor=white">
+  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&amp;logo=typescript&amp;logoColor=white">
+  <img alt="Vite" src="https://img.shields.io/badge/Vite-646CFF?style=for-the-badge&amp;logo=vite&amp;logoColor=white">
+  <img alt="NestJS" src="https://img.shields.io/badge/NestJS-E0234E?style=for-the-badge&amp;logo=nestjs&amp;logoColor=white">
+  <img alt="Prisma" src="https://img.shields.io/badge/Prisma-2D3748?style=for-the-badge&amp;logo=prisma&amp;logoColor=white">
+  <img alt="MariaDB" src="https://img.shields.io/badge/MariaDB-003545?style=for-the-badge&amp;logo=mariadb&amp;logoColor=white">
+  <img alt="Docker" src="https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&amp;logo=docker&amp;logoColor=white">
+</p>
+
 CrediCuenta reúne en una sola aplicación la administración de clientes, productos, cuentas de crédito, compras, cuotas, estados de cuenta y pagos. El sistema mantiene separados los datos de cada negocio y ofrece portales específicos para la plataforma, el comercio y sus clientes.
 
 > Proyecto académico full stack construido como monorepo con React, NestJS, Prisma y MariaDB.
