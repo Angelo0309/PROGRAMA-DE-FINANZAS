@@ -107,7 +107,7 @@ describe('PlatformAccessManagement', () => {
     const userTable = await screen.findByRole('table', { name: /usuarios de plataforma/i });
     expect(screen.getByText('1 usuario')).toBeVisible();
     expect(screen.getByText('1 invitación')).toBeVisible();
-    expect(within(userTable).getByText('Usuario de plataforma')).toBeVisible();
+    expect(within(userTable).getByText('Varios accesos')).toBeVisible();
   });
 
   it('creates an invitation, exposes its one-time activation link and refreshes history', async () => {

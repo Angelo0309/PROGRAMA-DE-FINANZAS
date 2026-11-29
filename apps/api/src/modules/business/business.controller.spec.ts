@@ -39,6 +39,7 @@ describe('BusinessController', () => {
     getReceipt: vi.fn(),
     deactivateClient: vi.fn().mockResolvedValue({ id: 'client-1', active: false }),
     deactivateProduct: vi.fn().mockResolvedValue({ id: 'product-1', active: false }),
+    reactivateProduct: vi.fn().mockResolvedValue({ id: 'product-1', active: true }),
     deactivateAccount: vi.fn().mockResolvedValue({ id: 'account-1', active: false }),
   };
 
@@ -97,6 +98,13 @@ describe('BusinessController', () => {
       .expect(400);
 
     expect(service.createProduct).not.toHaveBeenCalled();
+  });
+
+  it('reactivates an inactive product through its dedicated route', async () => {
+    await request(app.getHttpServer())
+      .post('/api/v1/stores/store-1/products/product-1/reactivate')
+      .expect(201, { id: 'product-1', active: true });
+    expect(service.reactivateProduct).toHaveBeenCalledWith('store-1', 'product-1', 'admin-1');
   });
 
   it('rejects numeric JSON prices', async () => {

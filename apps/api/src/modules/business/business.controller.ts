@@ -193,6 +193,16 @@ export class BusinessController {
     return this.service.deactivateProduct(storeId, productId, request.user.sub);
   }
 
+  @Post('stores/:storeId/products/:productId/reactivate')
+  @StoreRoles('STORE_ADMIN')
+  reactivateProduct(
+    @Param('storeId') storeId: string,
+    @Param('productId') productId: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.service.reactivateProduct(storeId, productId, request.user.sub);
+  }
+
   @Get('stores/:storeId/accounts')
   listAccounts(@Param('storeId') storeId: string) {
     return this.service.listAccounts(storeId);

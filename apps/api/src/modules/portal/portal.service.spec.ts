@@ -4,7 +4,7 @@ import { PrismaService } from '../../database/prisma.service.js';
 import { PortalService } from './portal.service.js';
 
 describe('PortalService logical deactivation', () => {
-  it('lists only active stores', async () => {
+  it('lists active and inactive stores for platform recovery', async () => {
     const findMany = vi.fn().mockResolvedValue([]);
     const prisma = { store: { findMany } } as unknown as PrismaService;
     const service = new PortalService(prisma);
@@ -12,7 +12,6 @@ describe('PortalService logical deactivation', () => {
     await service.listStores();
 
     expect(findMany).toHaveBeenCalledWith({
-      where: { active: true },
       orderBy: { name: 'asc' },
     });
   });
@@ -20,10 +19,10 @@ describe('PortalService logical deactivation', () => {
   it('deactivates a store and its dependent access in one audited transaction', async () => {
     const transaction = {
       store: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
-      storeAccess: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
-      customer: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
-      productService: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
-      creditAccount: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
+      storeAccess: { findMany: vi.fn().mockResolvedValue([{ id: 'access-1' }]), updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
+      customer: { findMany: vi.fn().mockResolvedValue([]), updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
+      productService: { findMany: vi.fn().mockResolvedValue([]), updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
+      creditAccount: { findMany: vi.fn().mockResolvedValue([]), updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
       auditEvent: { create: vi.fn().mockResolvedValue({}) },
     };
     const prisma = {
@@ -44,8 +43,54 @@ describe('PortalService logical deactivation', () => {
         userId: 'platform-admin-1',
         event: 'STORE_DEACTIVATED',
         entityId: 'store-1',
+        details: { accesses: ['access-1'], customers: [], products: [], accounts: [] },
       }),
     });
+  });
+
+  it('reactivates only the records captured during deactivation', async () => {
+    const transaction = {
+      store: { findUnique: vi.fn().mockResolvedValue({ active: false }), update: vi.fn().mockResolvedValue({}) },
+      auditEvent: { findFirst: vi.fn().mockResolvedValue({ details: { accesses: ['access-1'], customers: [], products: [], accounts: [] } }), create: vi.fn().mockResolvedValue({}) },
+      storeAccess: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
+      customer: { updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
+      productService: { updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
+      creditAccount: { updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
+    };
+    const service = new PortalService({ $transaction: vi.fn(async (work: (client: typeof transaction) => unknown) => work(transaction)) } as unknown as PrismaService);
+    await expect(service.reactivateStore('store-1', 'platform-admin-1')).resolves.toEqual({ id: 'store-1', active: true });
+    expect(transaction.storeAccess.updateMany).toHaveBeenCalledWith({ where: { storeId: 'store-1', id: { in: ['access-1'] } }, data: { active: true } });
+    expect(transaction.customer.updateMany).toHaveBeenCalledWith({ where: { storeId: 'store-1', id: { in: [] } }, data: { active: true } });
+  });
+
+  it('reactivates a previously deactivated empty store', async () => {
+    const transaction = {
+      store: { findUnique: vi.fn().mockResolvedValue({ active: false }), update: vi.fn().mockResolvedValue({}) },
+      auditEvent: { findFirst: vi.fn().mockResolvedValue({ details: null }), create: vi.fn().mockResolvedValue({}) },
+      storeAccess: { count: vi.fn().mockResolvedValue(0), updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
+      customer: { count: vi.fn().mockResolvedValue(0), updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
+      productService: { count: vi.fn().mockResolvedValue(0), updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
+      creditAccount: { count: vi.fn().mockResolvedValue(0), updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
+    };
+    const service = new PortalService({ $transaction: vi.fn(async (work: (client: typeof transaction) => unknown) => work(transaction)) } as unknown as PrismaService);
+    await expect(service.reactivateStore('store-1', 'platform-admin-1')).resolves.toEqual({ id: 'store-1', active: true });
+  });
+
+  it('shows a useful error when an existing RUC is registered again', async () => {
+    const prisma = { store: { findUnique: vi.fn().mockResolvedValue({ id: 'store-1' }) } } as unknown as PrismaService;
+    const service = new PortalService(prisma);
+    await expect(service.createStore({ taxId: '20999999991', name: 'Negocio', currency: 'PEN', timeZone: 'America/Lima' }, 'admin-1'))
+      .rejects.toThrow('Ya existe una tienda con este RUC o documento.');
+  });
+
+  it('shows the current payment state without changing a historical cut amount', async () => {
+    const prisma = { cut: { findMany: vi.fn().mockResolvedValue([{
+      id: 'cut-1', accountId: 'account-1', cutAt: new Date('2026-09-26T05:00:00.000Z'),
+      dueDate: new Date('2026-10-05T00:00:00.000Z'), currency: 'PEN', totalDue: { toFixed: () => '181.62' },
+      details: [{ obligation: { status: 'PAID' } }],
+    }]) } } as unknown as PrismaService;
+    const service = new PortalService(prisma);
+    await expect(service.getMyStatements('client-1')).resolves.toEqual([expect.objectContaining({ totalDue: '181.62', paymentStatus: 'PAID' })]);
   });
 
   it('rejects invitations for stores that are not active', async () => {

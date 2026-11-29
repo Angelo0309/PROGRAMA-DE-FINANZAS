@@ -185,7 +185,7 @@ export function PlatformAccessManagement({
                 <tr key={user.id}>
                   <td><strong>{user.displayName}</strong><br /><small>{user.username}</small></td>
                   <td>{user.email}</td>
-                  <td>{roleLabels[user.platformRole]}</td>
+                  <td>{user.platformRole === 'PLATFORM_ADMIN' ? roleLabels.PLATFORM_ADMIN : user.storeAccesses.length === 1 ? roleLabels[user.storeAccesses[0]!.role] : user.storeAccesses.length > 1 ? 'Varios accesos' : roleLabels.USER}</td>
                   <td>{user.storeAccesses.length === 0 ? 'Sin tienda asignada' : (
                     <ul>{user.storeAccesses.map((access) => (
                       <li key={`${user.id}-${access.storeId}`}>

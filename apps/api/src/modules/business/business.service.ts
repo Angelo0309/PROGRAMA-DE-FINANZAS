@@ -186,7 +186,7 @@ export class BusinessService {
 
   async listProducts(storeId: string) {
     const products = await this.prisma.productService.findMany({
-      where: { storeId, active: true },
+      where: { storeId },
       orderBy: { name: 'asc' },
     });
     return products.map((product) => ({
@@ -197,6 +197,7 @@ export class BusinessService {
       unitPrice: product.unitPrice.toFixed(4),
       currency: product.currency,
       imageUrl: product.imageUrl,
+      active: product.active,
     }));
   }
 
@@ -233,6 +234,7 @@ export class BusinessService {
         unitPrice: product.unitPrice.toFixed(4),
         currency: product.currency,
         imageUrl: product.imageUrl,
+        active: product.active,
       };
     });
   }
@@ -254,6 +256,21 @@ export class BusinessService {
         },
       });
       return { id: productId, active: false };
+    });
+  }
+
+  reactivateProduct(storeId: string, productId: string, actorId: string) {
+    return this.prisma.$transaction(async (transaction) => {
+      const result = await transaction.productService.updateMany({
+        where: { id: productId, storeId, active: false },
+        data: { active: true },
+      });
+      if (result.count === 0) throw new NotFoundException('Producto o servicio inactivo no encontrado.');
+      await transaction.auditEvent.create({ data: {
+        storeId, userId: actorId, event: 'PRODUCT_REACTIVATED',
+        entity: 'PRODUCTO_SERVICIO', entityId: productId,
+      } });
+      return { id: productId, active: true };
     });
   }
 
@@ -569,6 +586,7 @@ export class BusinessService {
     const cuts = await this.prisma.cut.findMany({
       where: { storeId, accountId },
       orderBy: { cutAt: 'desc' },
+      include: { details: { include: { obligation: { select: { status: true } } } } },
     });
     return cuts.map((cut) => ({
       id: cut.id,
@@ -578,6 +596,9 @@ export class BusinessService {
       dueDate: cut.dueDate.toISOString().slice(0, 10),
       currency: cut.currency,
       totalDue: cut.totalDue.toFixed(2),
+      paymentStatus: cut.details.length === 0 ? 'NO_CHARGE'
+        : cut.details.every((detail) => detail.obligation.status === 'PAID')
+          ? 'PAID' : cut.details.some((detail) => detail.obligation.status === 'PAID') ? 'PARTIAL' : 'PENDING',
     }));
   }
 

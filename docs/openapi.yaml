@@ -65,6 +65,16 @@ paths:
       responses:
         "200": { description: Tienda desactivada logicamente }
         "404": { description: Tienda activa no encontrada }
+  /platform/stores/{storeId}/reactivate:
+    post:
+      operationId: reactivateStore
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/storeId"
+      responses:
+        "201": { description: Tienda reactivada con sus dependencias previamente activas }
+        "404": { description: Tienda inactiva no encontrada }
+        "409": { description: La desactivacion anterior requiere revision manual }
   /platform/invitations:
     get:
       operationId: listInvitations
@@ -178,6 +188,16 @@ paths:
       responses:
         "200": { description: Producto o servicio desactivado logicamente }
         "404": { description: Producto o servicio activo no encontrado }
+  /stores/{storeId}/products/{productId}/reactivate:
+    post:
+      operationId: reactivateProduct
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/storeId"
+        - $ref: "#/components/parameters/productId"
+      responses:
+        "201": { description: Producto o servicio reactivado }
+        "404": { description: Producto o servicio inactivo no encontrado }
   /stores/{storeId}/accounts:
     get:
       operationId: listAccounts
@@ -537,7 +557,7 @@ components:
         cutAt: { type: string, format: date-time }
     Statement:
       type: object
-      required: [id, cutAt, periodStart, periodEnd, dueDate, currency, totalDue]
+      required: [id, cutAt, periodStart, periodEnd, dueDate, currency, totalDue, paymentStatus]
       properties:
         id: { type: string, format: uuid }
         cutAt: { type: string, format: date-time }
@@ -546,6 +566,7 @@ components:
         dueDate: { type: string, format: date }
         currency: { type: string, minLength: 3, maxLength: 3 }
         totalDue: { $ref: "#/components/schemas/DecimalString" }
+        paymentStatus: { type: string, enum: [PAID, PARTIAL, PENDING, NO_CHARGE] }
     ScheduleItem:
       type: object
       required: [id, purchaseId, purchasedAt, installmentNumber, dueDate, openingBalance, principalDue, compensatoryInterest, lateInterest, amountDue, paidAmount, currency, status]

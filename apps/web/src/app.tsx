@@ -486,13 +486,23 @@ function PlatformWorkspace({ api, profile, activeSection }: { api: ApiClient; pr
     }
   }
 
+  async function reactivateStore(storeId: string) {
+    try {
+      await api.reactivateStore(storeId);
+      setStores((current) => current.map((store) => store.id === storeId ? { ...store, active: true } : store));
+      setError('');
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'No fue posible reactivar la tienda.');
+    }
+  }
+
   const showStores = activeSection === 'Dashboard' || activeSection === 'Gestión de tiendas';
   const showUsers = activeSection === 'Dashboard' || activeSection === 'Gestión de usuarios';
 
   return (
     <>
       <section className="metric-strip" aria-label="Indicadores de plataforma">
-        <article><span>Tiendas registradas</span><strong>{stores.length}</strong></article>
+        <article><span>Tiendas activas</span><strong>{stores.filter((store) => store.active).length}</strong></article>
         <article><span>Eventos visibles</span><strong>{events.length}</strong></article>
         <article><span>Estado</span><strong className="status-word">Operativa</strong></article>
       </section>
@@ -514,7 +524,7 @@ function PlatformWorkspace({ api, profile, activeSection }: { api: ApiClient; pr
           <p className="empty-state">Aún no hay tiendas para mostrar.</p>
         ) : (
           <table><thead><tr><th>Tienda</th><th>Estado</th><th>Acción</th></tr></thead><tbody>
-            {stores.map((store) => <tr key={store.id}><td>{store.name}</td><td>{store.active ? 'Activa' : 'Inactiva'}</td><td>{store.active ? <button className="table-action" type="button" aria-label={`Desactivar ${store.name}`} onClick={() => void deactivateStore(store.id)}>Desactivar</button> : '—'}</td></tr>)}
+            {stores.map((store) => <tr key={store.id}><td>{store.name}</td><td>{store.active ? 'Activa' : 'Inactiva'}</td><td>{store.active ? <button className="table-action" type="button" aria-label={`Desactivar ${store.name}`} onClick={() => void deactivateStore(store.id)}>Desactivar</button> : <button className="table-action" type="button" aria-label={`Reactivar ${store.name}`} onClick={() => void reactivateStore(store.id)}>Reactivar</button>}</td></tr>)}
           </tbody></table>
         )}
       </section>}
@@ -585,10 +595,13 @@ function ProductCatalog({
   const [notice, setNotice] = useState('');
   const [saving, setSaving] = useState(false);
   const canManageProducts = access.role === 'STORE_ADMIN';
+  const [showInactive, setShowInactive] = useState(false);
+  const activeProducts = products.filter((product) => product.active !== false);
   const previewUrl = /^https?:\/\/[^\s]+$/i.test(imageUrl.trim())
     ? imageUrl.trim()
     : null;
   const filteredProducts = products.filter((product) => {
+    if (product.active === false && !showInactive) return false;
     const term = search.trim().toLocaleLowerCase('es-PE');
     if (!term) return true;
     return [product.sku, product.name, product.description ?? '']
@@ -641,6 +654,18 @@ function ProductCatalog({
     }
   }
 
+  async function toggleProduct(product: ProductView) {
+    try {
+      if (product.active === false) await api.reactivateProduct(access.storeId, product.id);
+      else await api.deactivateProduct(access.storeId, product.id);
+      setProducts((current) => current.map((item) => item.id === product.id ? { ...item, active: product.active === false } : item));
+      setNotice(product.active === false ? 'Producto reactivado.' : 'Producto desactivado.');
+      setError('');
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'No fue posible cambiar el estado del producto.');
+    }
+  }
+
   return (
     <section className="product-page">
       <div className="page-lead">
@@ -655,6 +680,7 @@ function ProductCatalog({
       </div>
 
       {notice && <Alert severity="success">{notice}</Alert>}
+      {error && !showForm && <Alert severity="error">{error}</Alert>}
       <div className="catalog-toolbar">
         <label className="search-field" htmlFor="product-search">
           <span>Buscar en el catálogo</span>
@@ -666,13 +692,14 @@ function ProductCatalog({
             onChange={(event) => setSearch(event.target.value)}
           />
         </label>
-        <span className="catalog-count">{filteredProducts.length} de {products.length} registros</span>
+        {canManageProducts && <label><input type="checkbox" checked={showInactive} onChange={(event) => setShowInactive(event.target.checked)} /> Mostrar inactivos</label>}
+        <span className="catalog-count">{filteredProducts.length} de {canManageProducts ? products.length : activeProducts.length} registros</span>
       </div>
 
       <section className="metric-strip product-metrics" aria-label="Indicadores del catálogo">
-        <article><span>Productos y servicios</span><strong>{products.length}</strong></article>
-        <article><span>Con imagen</span><strong>{products.filter((product) => product.imageUrl).length}</strong></article>
-        <article><span>Sin imagen</span><strong>{products.filter((product) => !product.imageUrl).length}</strong></article>
+        <article><span>Productos y servicios activos</span><strong>{activeProducts.length}</strong></article>
+        <article><span>Con imagen</span><strong>{activeProducts.filter((product) => product.imageUrl).length}</strong></article>
+        <article><span>Sin imagen</span><strong>{activeProducts.filter((product) => !product.imageUrl).length}</strong></article>
       </section>
 
       <div className={showForm ? 'catalog-layout form-open' : 'catalog-layout'}>
@@ -686,7 +713,7 @@ function ProductCatalog({
           ) : (
             <div className="table-wrapper">
               <table className="product-table">
-                <thead><tr><th>Producto o servicio</th><th>Código</th><th>Precio</th><th>Imagen</th></tr></thead>
+                <thead><tr><th>Producto o servicio</th><th>Código</th><th>Precio</th><th>Imagen</th><th>Estado</th>{canManageProducts && <th>Acción</th>}</tr></thead>
                 <tbody>
                   {filteredProducts.map((product) => (
                     <tr key={product.id}>
@@ -699,6 +726,8 @@ function ProductCatalog({
                       <td>{product.sku}</td>
                       <td className="money-cell">{money(product.currency, product.unitPrice)}</td>
                       <td><span className={product.imageUrl ? 'status-pill ready' : 'status-pill pending'}>{product.imageUrl ? 'Disponible' : 'Pendiente'}</span></td>
+                      <td>{product.active === false ? 'Inactivo' : 'Activo'}</td>
+                      {canManageProducts && <td><button className="table-action" type="button" onClick={() => void toggleProduct(product)}>{product.active === false ? 'Reactivar' : 'Desactivar'}</button></td>}
                     </tr>
                   ))}
                 </tbody>
@@ -1174,7 +1203,7 @@ function PurchaseRegistration({
               <label htmlFor="purchase-product">Producto o servicio</label>
               <select id="purchase-product" value={productId} onChange={(event) => setProductId(event.target.value)}>
                 <option value="">Seleccione un concepto</option>
-                {products.map((product) => <option key={product.id} value={product.id}>{product.name} · {money(product.currency, product.unitPrice)}</option>)}
+              {products.filter((product) => product.active !== false).map((product) => <option key={product.id} value={product.id}>{product.name} · {money(product.currency, product.unitPrice)}</option>)}
               </select>
 
               {selectedProduct && (
@@ -1707,7 +1736,7 @@ function CutReports({ api, access, accounts }: { api: ApiClient; access: StoreAc
         <section className="metric-strip statement-metrics" aria-label="Resumen de estados de cuenta">
           <article><span>Cuenta</span><strong className="store-name">{selectedAccount.accountNumber}</strong></article>
           <article><span>Estados emitidos</span><strong>{statements.length}</strong></article>
-          <article><span>Último importe exigible</span><strong>{latest ? officialMoney(latest.currency, latest.totalDue) : 'Sin corte'}</strong></article>
+          <article><span>Importe original del último corte</span><strong>{latest ? officialMoney(latest.currency, latest.totalDue) : 'Sin corte'}</strong></article>
           <article><span>Último vencimiento</span><strong className="store-name">{latest ? commercialDate(latest.dueDate) : 'Sin corte'}</strong></article>
         </section>
       )}
@@ -1716,10 +1745,10 @@ function CutReports({ api, access, accounts }: { api: ApiClient; access: StoreAc
       <section className="catalog-panel statement-panel" aria-labelledby="statement-title">
         <div className="catalog-panel-heading"><div><p className="folio">HISTORIAL DE CORTES</p><h2 id="statement-title">Estados de cuenta emitidos</h2></div><span>{loading ? 'Consultando…' : countLabel(statements.length, 'estado', 'estados')}</span></div>
         {!accountId ? <p className="empty-state statement-empty">Seleccione una cuenta para consultar sus cortes.</p> : loading ? <div className="schedule-loading"><CircularProgress size={24} /><span>Consultando estados de cuenta…</span></div> : statements.length === 0 ? <p className="empty-state statement-empty">Todavía no se han emitido estados para esta cuenta.</p> : (
-          <div className="table-wrapper"><table className="statement-table" aria-label="Estados de cuenta emitidos"><thead><tr><th>Corte</th><th>Periodo</th><th>Vencimiento</th><th>Importe exigible</th><th>Estado</th></tr></thead><tbody>{statements.map((statement) => <tr key={statement.id}><td>{commercialInstantInLima(statement.cutAt)}</td><td>{commercialDate(statement.periodStart)} – {commercialDate(statement.periodEnd)}</td><td>{commercialDate(statement.dueDate)}</td><td className="money-cell">{officialMoney(statement.currency, statement.totalDue)}</td><td><span className="status-pill ready">Emitido</span></td></tr>)}</tbody></table></div>
+          <div className="table-wrapper"><table className="statement-table" aria-label="Estados de cuenta emitidos"><thead><tr><th>Corte</th><th>Periodo</th><th>Vencimiento</th><th>Importe original del corte</th><th>Pago actual</th></tr></thead><tbody>{statements.map((statement) => <tr key={statement.id}><td>{commercialInstantInLima(statement.cutAt)}</td><td>{commercialDate(statement.periodStart)} – {commercialDate(statement.periodEnd)}</td><td>{commercialDate(statement.dueDate)}</td><td className="money-cell">{officialMoney(statement.currency, statement.totalDue)}</td><td><span className={`status-pill ${statement.paymentStatus === 'PAID' ? 'ready' : 'pending'}`}>{statement.paymentStatus === 'PAID' ? 'Pagado' : statement.paymentStatus === 'PARTIAL' ? 'Pago parcial' : statement.paymentStatus === 'NO_CHARGE' ? 'Sin cargo' : 'Pendiente'}</span></td></tr>)}</tbody></table></div>
         )}
       </section>
-      <p className="audit-note">Los cortes vencidos se procesan automáticamente cada minuto. El reporte no recalcula importes en el navegador.</p>
+      <p className="audit-note">El corte conserva su importe histórico aunque la obligación ya esté pagada. Consulte Registrar pago para ver la deuda pendiente. Los cortes se procesan automáticamente cada minuto.</p>
     </section>
   );
 }
@@ -1845,7 +1874,7 @@ function BusinessWorkspace({
           </article>
         ))}
       </section>
-      <p className="audit-note">Operador: {profile.displayName}. Cada comando crítico utiliza una clave de idempotencia.</p>
+      <p className="audit-note">Usuario responsable: {profile.displayName}. Cada comando crítico utiliza una clave de idempotencia.</p>
     </>
   );
 }
@@ -1883,7 +1912,7 @@ function BusinessArea({
     <WorkspaceShell
       profile={profile}
       title={title}
-      kicker="Operación del negocio"
+      kicker={access.role === 'STORE_ADMIN' ? 'Administración del negocio' : 'Operación del negocio'}
       navigation={businessNavigation}
       activeNavigation={activeSection}
       availableNavigation={availableNavigation}
@@ -1902,7 +1931,7 @@ function BusinessArea({
 
 function ClientWorkspace({ api, activeSection }: { api: ApiClient; activeSection: string }) {
   const [accounts, setAccounts] = useState<AccountView[]>([]);
-  const [statements, setStatements] = useState<Array<{ id: string; dueDate: string; totalDue: string; currency: string }>>([]);
+  const [statements, setStatements] = useState<Awaited<ReturnType<ApiClient['getMyStatements']>>>([]);
   const [purchases, setPurchases] = useState<Awaited<ReturnType<ApiClient['getMyPurchases']>>>([]);
   const [schedule, setSchedule] = useState<ScheduleItemView[]>([]);
   const [payments, setPayments] = useState<ClientPaymentView[]>([]);
@@ -1927,13 +1956,13 @@ function ClientWorkspace({ api, activeSection }: { api: ApiClient; activeSection
 
   if (activeSection === 'Mis compras') return <PurchaseHistory purchases={purchases} schedule={schedule} />;
 
-  if (activeSection === 'Estado de cuenta') return <section className="paper-section"><p className="folio">ESTADOS DE CUENTA</p><h2>Cortes emitidos</h2>{statements.length === 0 ? <p className="empty-state">No hay estados de cuenta emitidos.</p> : <div className="table-wrapper"><table aria-label="Mis estados de cuenta"><thead><tr><th>Vencimiento</th><th>Importe exigible</th><th>Estado</th></tr></thead><tbody>{statements.map((item) => <tr key={item.id}><td>{commercialDate(item.dueDate)}</td><td className="money-cell">{officialMoney(item.currency, item.totalDue)}</td><td><span className="status-pill ready">Emitido</span></td></tr>)}</tbody></table></div>}</section>;
+  if (activeSection === 'Estado de cuenta') return <section className="paper-section"><p className="folio">ESTADOS DE CUENTA</p><h2>Cortes emitidos</h2>{statements.length === 0 ? <p className="empty-state">No hay estados de cuenta emitidos.</p> : <div className="table-wrapper"><table aria-label="Mis estados de cuenta"><thead><tr><th>Vencimiento</th><th>Importe original del corte</th><th>Pago actual</th></tr></thead><tbody>{statements.map((item) => <tr key={item.id}><td>{commercialDate(item.dueDate)}</td><td className="money-cell">{officialMoney(item.currency, item.totalDue)}</td><td><span className={`status-pill ${item.paymentStatus === 'PAID' ? 'ready' : 'pending'}`}>{item.paymentStatus === 'PAID' ? 'Pagado' : item.paymentStatus === 'PARTIAL' ? 'Pago parcial' : item.paymentStatus === 'NO_CHARGE' ? 'Sin cargo' : 'Pendiente'}</span></td></tr>)}</tbody></table></div>}</section>;
 
   if (activeSection === 'Plan de pagos') return <ClientPaymentPlans schedule={schedule} accounts={accounts} />;
 
   if (activeSection === 'Historial de pagos') return <PaymentHistory payments={payments} accounts={accounts} />;
 
-  if (activeSection === 'Ayuda') return <section className="paper-section"><p className="folio">AYUDA</p><h2>Cómo leer tu CrediCuenta</h2><p className="empty-state">Los importes mostrados provienen del cálculo oficial. Si necesitas corregir una compra o un pago, comunícate con la tienda que administra tu cuenta.</p></section>;
+  if (activeSection === 'Ayuda') return <section className="paper-section"><p className="folio">AYUDA</p><h2>Cómo leer tu CrediCuenta</h2><p>Tu resumen muestra el capital pendiente y el límite de crédito de cada cuenta. El crédito disponible aumenta cuando la tienda registra un pago que amortiza capital.</p><p>En «Mis compras» puedes revisar cada operación y su plan de pagos. «Estado de cuenta» conserva el importe original de cada corte y muestra si sus obligaciones siguen pendientes o ya fueron pagadas.</p><p>La tienda registra los pagos y puedes verificar el comprobante en «Historial de pagos». Si falta un pago o necesitas corregir una compra, comunícate con la tienda que administra tu cuenta.</p></section>;
 
   return (
     <>
@@ -1949,8 +1978,8 @@ function ClientWorkspace({ api, activeSection }: { api: ApiClient; activeSection
         ))}
       </section>
       <div className="two-column-grid" id="actividad">
-        <section className="paper-section"><p className="folio">ESTADOS DE CUENTA</p><h2>Próximos vencimientos</h2>
-          {statements.length === 0 ? <p className="empty-state">No hay estados de cuenta emitidos.</p> : statements.map((item) => <p key={item.id}>{commercialDate(item.dueDate)} · {officialMoney(item.currency, item.totalDue)}</p>)}
+        <section className="paper-section"><p className="folio">PLAN DE PAGOS</p><h2>Próximos vencimientos</h2>
+          {schedule.filter((item) => item.status !== 'PAID' && item.status !== 'VOIDED').length === 0 ? <p className="empty-state">No hay cuotas pendientes.</p> : schedule.filter((item) => item.status !== 'PAID' && item.status !== 'VOIDED').sort((a, b) => a.dueDate.localeCompare(b.dueDate)).slice(0, 3).map((item) => <p key={item.id}>{commercialDate(item.dueDate)} · {officialMoney(item.currency, item.amountDue)}</p>)}
         </section>
         <section className="paper-section"><p className="folio">HISTORIAL</p><h2>Compras recientes</h2>
           {purchases.length === 0 ? <p className="empty-state">No hay compras recientes.</p> : purchases.map((item) => <p key={item.id}>{commercialInstantInLima(item.purchasedAt)} · {officialMoney(item.currency, item.total)}</p>)}

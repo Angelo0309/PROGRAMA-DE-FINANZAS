@@ -122,6 +122,7 @@ export interface StatementView {
   dueDate: string;
   currency: string;
   totalDue: string;
+  paymentStatus: 'PAID' | 'PARTIAL' | 'PENDING' | 'NO_CHARGE';
 }
 
 export interface ClientView {
@@ -151,6 +152,7 @@ export interface ProductView {
   unitPrice: string;
   currency: string;
   imageUrl: string | null;
+  active?: boolean;
 }
 
 export interface CreateProductInput {
@@ -197,6 +199,7 @@ export interface ApiClient {
     timeZone: string;
   }): Promise<{ id: string; name: string; active?: boolean }>;
   deactivateStore(storeId: string): Promise<{ id: string; active: false }>;
+  reactivateStore(storeId: string): Promise<{ id: string; active: true }>;
   createInvitation(input: {
     email: string;
     platformRole: 'PLATFORM_ADMIN' | 'USER';
@@ -216,6 +219,8 @@ export interface ApiClient {
   }): Promise<{ id: string; email: string; token: string; expiresAt: string }>;
   listProducts(storeId: string): Promise<ProductView[]>;
   createProduct(storeId: string, input: CreateProductInput): Promise<ProductView>;
+  deactivateProduct(storeId: string, productId: string): Promise<{ id: string; active: false }>;
+  reactivateProduct(storeId: string, productId: string): Promise<{ id: string; active: true }>;
   listAccounts(storeId: string): Promise<AccountView[]>;
   createAccount(storeId: string, input: {
     customerId: string;
@@ -250,7 +255,7 @@ export interface ApiClient {
   ): Promise<{ id: string; total: string }>;
   getMyAccounts(): Promise<AccountView[]>;
   getMyStatements(): Promise<
-    Array<{ id: string; dueDate: string; totalDue: string; currency: string }>
+    Array<Pick<StatementView, 'id' | 'dueDate' | 'totalDue' | 'currency' | 'paymentStatus'>>
   >;
   getMyPurchases(): Promise<PurchaseView[]>;
   getMySchedule(): Promise<ScheduleItemView[]>;
@@ -323,6 +328,10 @@ class HttpApiClient implements ApiClient {
     });
   }
 
+  reactivateStore(storeId: string) {
+    return this.request<{ id: string; active: true }>(`/platform/stores/${storeId}/reactivate`, { method: 'POST' });
+  }
+
   createInvitation(input: Parameters<ApiClient['createInvitation']>[0]) {
     return this.request<{ id: string; token: string; expiresAt?: string }>(
       '/platform/invitations',
@@ -382,6 +391,14 @@ class HttpApiClient implements ApiClient {
       method: 'POST',
       body: JSON.stringify(input),
     });
+  }
+
+  deactivateProduct(storeId: string, productId: string) {
+    return this.request<{ id: string; active: false }>(`/stores/${storeId}/products/${productId}`, { method: 'DELETE' });
+  }
+
+  reactivateProduct(storeId: string, productId: string) {
+    return this.request<{ id: string; active: true }>(`/stores/${storeId}/products/${productId}/reactivate`, { method: 'POST' });
   }
 
   listAccounts(storeId: string) {
@@ -458,7 +475,7 @@ class HttpApiClient implements ApiClient {
 
   getMyStatements() {
     return this.request<
-      Array<{ id: string; dueDate: string; totalDue: string; currency: string }>
+      Array<Pick<StatementView, 'id' | 'dueDate' | 'totalDue' | 'currency' | 'paymentStatus'>>
     >('/me/statements');
   }
 

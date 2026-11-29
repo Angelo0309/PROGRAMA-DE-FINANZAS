@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 
 import {
   BadRequestException,
+  ConflictException,
   Inject,
   Injectable,
   NotFoundException,
@@ -43,7 +44,6 @@ export class PortalService {
 
   listStores() {
     return this.prisma.store.findMany({
-      where: { active: true },
       orderBy: { name: 'asc' },
     });
   }
@@ -58,6 +58,8 @@ export class PortalService {
     },
     actorId: string,
   ) {
+    const existing = await this.prisma.store.findUnique({ where: { taxId: input.taxId } });
+    if (existing) throw new ConflictException('Ya existe una tienda con este RUC o documento. Si está inactiva, reactívela desde el directorio.');
     return this.prisma.$transaction(async (transaction) => {
       const store = await transaction.store.create({ data: input });
       await transaction.auditEvent.create({
@@ -75,6 +77,12 @@ export class PortalService {
 
   deactivateStore(storeId: string, actorId: string) {
     return this.prisma.$transaction(async (transaction) => {
+      const [accesses, customers, products, accounts] = await Promise.all([
+        transaction.storeAccess.findMany({ where: { storeId, active: true }, select: { id: true } }),
+        transaction.customer.findMany({ where: { storeId, active: true }, select: { id: true } }),
+        transaction.productService.findMany({ where: { storeId, active: true }, select: { id: true } }),
+        transaction.creditAccount.findMany({ where: { storeId, active: true }, select: { id: true } }),
+      ]);
       const result = await transaction.store.updateMany({
         where: { id: storeId, active: true },
         data: { active: false },
@@ -105,9 +113,55 @@ export class PortalService {
           event: 'STORE_DEACTIVATED',
           entity: 'TIENDA',
           entityId: storeId,
+          details: {
+            accesses: accesses.map(({ id }) => id),
+            customers: customers.map(({ id }) => id),
+            products: products.map(({ id }) => id),
+            accounts: accounts.map(({ id }) => id),
+          },
         },
       });
       return { id: storeId, active: false };
+    });
+  }
+
+  reactivateStore(storeId: string, actorId: string) {
+    return this.prisma.$transaction(async (transaction) => {
+      const store = await transaction.store.findUnique({ where: { id: storeId }, select: { active: true } });
+      if (!store || store.active) throw new NotFoundException('Tienda inactiva no encontrada.');
+      const deactivation = await transaction.auditEvent.findFirst({
+        where: { storeId, event: 'STORE_DEACTIVATED' },
+        orderBy: { createdAt: 'desc' },
+        select: { details: true },
+      });
+      const details = deactivation?.details;
+      const snapshots = details && typeof details === 'object' && !Array.isArray(details)
+        && ['accesses', 'customers', 'products', 'accounts'].every((key) => Array.isArray((details as Record<string, unknown>)[key]))
+        ? details as Record<string, unknown> : null;
+      if (!snapshots) {
+        const counts = await Promise.all([
+          transaction.storeAccess.count({ where: { storeId } }),
+          transaction.customer.count({ where: { storeId } }),
+          transaction.productService.count({ where: { storeId } }),
+          transaction.creditAccount.count({ where: { storeId } }),
+        ]);
+        if (counts.some((count) => count > 0)) {
+          throw new ConflictException('Esta tienda se desactivó antes de registrar qué accesos restaurar. Requiere una revisión manual para conservar sus estados anteriores.');
+        }
+      }
+      const ids = (key: string) => Array.isArray(snapshots?.[key])
+        ? (snapshots[key] as unknown[]).filter((id): id is string => typeof id === 'string') : [];
+      await transaction.store.update({ where: { id: storeId }, data: { active: true } });
+      await Promise.all([
+        transaction.storeAccess.updateMany({ where: { storeId, id: { in: ids('accesses') } }, data: { active: true } }),
+        transaction.customer.updateMany({ where: { storeId, id: { in: ids('customers') } }, data: { active: true } }),
+        transaction.productService.updateMany({ where: { storeId, id: { in: ids('products') } }, data: { active: true } }),
+        transaction.creditAccount.updateMany({ where: { storeId, id: { in: ids('accounts') } }, data: { active: true } }),
+      ]);
+      await transaction.auditEvent.create({ data: {
+        storeId, userId: actorId, event: 'STORE_REACTIVATED', entity: 'TIENDA', entityId: storeId,
+      } });
+      return { id: storeId, active: true };
     });
   }
 
@@ -299,6 +353,7 @@ export class PortalService {
     const cuts = await this.prisma.cut.findMany({
       where: { account: { customer: { userId } } },
       orderBy: { cutAt: 'desc' },
+      include: { details: { include: { obligation: { select: { status: true } } } } },
     });
     return cuts.map((cut) => ({
       id: cut.id,
@@ -307,6 +362,9 @@ export class PortalService {
       dueDate: cut.dueDate.toISOString().slice(0, 10),
       currency: cut.currency,
       totalDue: cut.totalDue.toFixed(2),
+      paymentStatus: cut.details.length === 0 ? 'NO_CHARGE'
+        : cut.details.every((detail) => detail.obligation.status === 'PAID')
+          ? 'PAID' : cut.details.some((detail) => detail.obligation.status === 'PAID') ? 'PARTIAL' : 'PENDING',
     }));
   }
 

@@ -37,6 +37,7 @@ describe('portal controllers', () => {
     }]),
     revokeInvitation: vi.fn().mockResolvedValue({ id: 'invitation-1', status: 'REVOKED' }),
     deactivateStore: vi.fn().mockResolvedValue({ id: 'store-1', active: false }),
+    reactivateStore: vi.fn().mockResolvedValue({ id: 'store-1', active: true }),
     listAudit: vi.fn().mockResolvedValue([]),
     getMyAccounts: vi.fn().mockResolvedValue([{ id: 'account-1' }]),
     getMyProfile: vi.fn().mockResolvedValue({
@@ -98,6 +99,13 @@ describe('portal controllers', () => {
 
     expect(users.body).toEqual([expect.objectContaining({ id: 'user-1' })]);
     expect(invitations.body).toEqual([expect.objectContaining({ status: 'PENDING' })]);
+  });
+
+  it('reactivates a store as the authenticated platform administrator', async () => {
+    await request(app.getHttpServer())
+      .post('/api/v1/platform/stores/store-1/reactivate')
+      .expect(201, { id: 'store-1', active: true });
+    expect(service.reactivateStore).toHaveBeenCalledWith('store-1', 'platform-admin-1');
   });
 
   it('revokes an invitation as the authenticated platform administrator', async () => {

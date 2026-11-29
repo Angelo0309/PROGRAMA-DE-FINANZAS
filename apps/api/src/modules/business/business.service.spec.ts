@@ -397,3 +397,36 @@ describe('BusinessService payment quote', () => {
     });
   });
 });
+
+describe('BusinessService catalog and cut states', () => {
+  it('includes inactive products so an administrator can reactivate them', async () => {
+    const prisma = { productService: { findMany: vi.fn().mockResolvedValue([{
+      id: 'product-1', sku: 'DEMO', name: 'Producto Demo', description: null,
+      unitPrice: { toFixed: () => '120.0000' }, currency: 'PEN', imageUrl: null, active: false,
+    }]) } } as unknown as PrismaService;
+    const service = new BusinessService(prisma);
+    await expect(service.listProducts('store-1')).resolves.toEqual([expect.objectContaining({ id: 'product-1', active: false })]);
+  });
+
+  it('reactivates a product and records the action in the audit trail', async () => {
+    const transaction = {
+      productService: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
+      auditEvent: { create: vi.fn().mockResolvedValue({}) },
+    };
+    const prisma = { $transaction: vi.fn(async (work: (client: typeof transaction) => unknown) => work(transaction)) } as unknown as PrismaService;
+    const service = new BusinessService(prisma);
+    await expect(service.reactivateProduct('store-1', 'product-1', 'admin-1')).resolves.toEqual({ id: 'product-1', active: true });
+    expect(transaction.auditEvent.create).toHaveBeenCalledWith({ data: expect.objectContaining({ event: 'PRODUCT_REACTIVATED', entityId: 'product-1' }) });
+  });
+
+  it('reports a paid cut while preserving its original total', async () => {
+    const prisma = { cut: { findMany: vi.fn().mockResolvedValue([{
+      id: 'cut-1', cutAt: new Date('2026-09-26T05:00:00.000Z'),
+      periodStart: new Date('2026-08-27T00:00:00.000Z'), periodEnd: new Date('2026-09-26T00:00:00.000Z'),
+      dueDate: new Date('2026-10-05T00:00:00.000Z'), currency: 'PEN', totalDue: { toFixed: () => '181.62' },
+      details: [{ obligation: { status: 'PAID' } }],
+    }]) } } as unknown as PrismaService;
+    const service = new BusinessService(prisma);
+    await expect(service.getStatements('store-1', 'account-1')).resolves.toEqual([expect.objectContaining({ totalDue: '181.62', paymentStatus: 'PAID' })]);
+  });
+});

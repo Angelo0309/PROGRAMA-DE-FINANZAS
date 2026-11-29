@@ -134,8 +134,8 @@ function makeApi(profile: unknown) {
       ],
     }),
     getStatements: vi.fn().mockResolvedValue([
-      { id: 'cut-1', cutAt: '2026-10-21T04:59:59.000Z', periodStart: '2026-09-21', periodEnd: '2026-10-20', dueDate: '2026-10-28', currency: 'PEN', totalDue: '255.80' },
-      { id: 'cut-large', cutAt: '2026-09-21T04:59:59.000Z', periodStart: '2026-08-21', periodEnd: '2026-09-20', dueDate: '2026-09-28', currency: 'PEN', totalDue: '9007199254740993.01' },
+      { id: 'cut-1', cutAt: '2026-10-21T04:59:59.000Z', periodStart: '2026-09-21', periodEnd: '2026-10-20', dueDate: '2026-10-28', currency: 'PEN', totalDue: '255.80', paymentStatus: 'PENDING' },
+      { id: 'cut-large', cutAt: '2026-09-21T04:59:59.000Z', periodStart: '2026-08-21', periodEnd: '2026-09-20', dueDate: '2026-09-28', currency: 'PEN', totalDue: '9007199254740993.01', paymentStatus: 'PAID' },
     ]),
     createPurchase: vi.fn().mockResolvedValue({ id: 'purchase-1', total: '100.00' }),
     getMyAccounts: vi.fn().mockResolvedValue([{ id: 'account-1', storeName: 'Bodega Demo', accountNumber: 'CC-001', originalOutstanding: '100.00', creditLimit: '1000.00', currency: 'PEN' }]),
@@ -307,7 +307,7 @@ describe('App por roles', () => {
     await login();
     expect(await screen.findByRole('heading', { name: /control de plataforma/i })).toBeVisible();
     await waitFor(() => expect(api.listStores).toHaveBeenCalled());
-    expect(screen.getByText(/tiendas registradas/i)).toBeVisible();
+    expect(screen.getByText(/tiendas activas/i)).toBeVisible();
 
     fireEvent.click(screen.getByRole('button', { name: /nueva tienda/i }));
     fireEvent.change(screen.getByLabelText(/ruc o documento/i), { target: { value: '20123456780' } });
@@ -819,6 +819,8 @@ describe('App por roles', () => {
     expect(within(report).getByText('21/09/2026 – 20/10/2026')).toBeVisible();
     expect(within(report).getByText('S/ 255.80')).toBeVisible();
     expect(within(report).getByText('S/ 9007199254740993.01')).toBeVisible();
+    expect(within(report).getByText('Pagado')).toBeVisible();
+    expect(within(report).getByText('Pendiente')).toBeVisible();
 
     api.getStatements.mockRejectedValueOnce(new Error('No se pudo actualizar.'));
     fireEvent.click(screen.getByRole('button', { name: /actualizar estados/i }));

@@ -89,6 +89,11 @@ export class PlatformController {
     return this.service.deactivateStore(storeId, request.user.sub);
   }
 
+  @Post('stores/:storeId/reactivate')
+  reactivateStore(@Param('storeId') storeId: string, @Req() request: AuthenticatedRequest) {
+    return this.service.reactivateStore(storeId, request.user.sub);
+  }
+
   @Post('invitations')
   createInvitation(
     @Req() request: AuthenticatedRequest,
