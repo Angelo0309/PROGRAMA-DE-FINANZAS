@@ -44,6 +44,12 @@ La API ejecuta `prisma migrate deploy` automáticamente al iniciar. La semilla
 no se ejecuta automáticamente para evitar sobrescribir o recrear usuarios de
 demostración en cada reinicio.
 
+Para añadir solo la segunda cuenta de pago `CC-DEMO-ENSAYO` a una base que ya
+contiene los datos de demostración, use `npm run seed:rehearsal --workspace
+@credicuenta/api` con `DATABASE_URL` y `DEMO_TARGET_DATABASE` definidos para
+esa base. El comando es idempotente y conserva los demás usuarios, cuentas y
+pagos. No vuelve a dejar pendiente un pago ya registrado.
+
 La semilla prepara `CC-DEMO-PAGO` con una compra, un corte emitido y una
 obligación vencida sin pago. Ejecútela una sola vez en cloud. Antes de la
 exposición compruebe que la cuenta y la cotización estén visibles, pero reserve

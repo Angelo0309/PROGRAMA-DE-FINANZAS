@@ -9,6 +9,7 @@
     "lint": "oxlint src test",
     "prisma:generate": "prisma generate",
     "prisma:validate": "prisma validate",
+    "seed:rehearsal": "tsx prisma/add-rehearsal-demo.ts",
     "start": "node dist/main.js",
     "start:prod": "prisma migrate deploy && node dist/main.js",
     "test": "vitest run",
