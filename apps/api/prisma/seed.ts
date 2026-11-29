@@ -136,6 +136,13 @@ const demoCustomers = await Promise.all([
     phone: '+51 900 000 005',
     address: 'Compra demostrativa pagada',
   },
+  {
+    id: '30000000-0000-4000-8000-000000000006',
+    documentNumber: '70000005',
+    fullName: 'Elena Rojas Demo',
+    phone: '+51 900 000 006',
+    address: 'Pago vencido disponible para ensayo',
+  },
 ].map((input) => prisma.customer.upsert({
   where: {
     storeId_documentType_documentNumber: {
@@ -224,6 +231,12 @@ const paidAccount = await upsertDemoAccount({
   accountNumber: 'CC-000004',
   creditLimit: '1200.0000',
 });
+const rehearsalPaymentAccount = await upsertDemoAccount({
+  id: '40000000-0000-4000-8000-000000000006',
+  customerId: customerByDocument.get('70000005')!.id,
+  accountNumber: 'CC-DEMO-ENSAYO',
+  creditLimit: '1000.0000',
+});
 
 const accountCondition = await prisma.creditCondition.upsert({
   where: { accountId_version: { accountId: account.id, version: 1 } },
@@ -264,7 +277,7 @@ await prisma.creditCondition.upsert({
   },
 });
 
-for (const [index, demoAccount] of [unusedAccount, installmentAccount, paidAccount].entries()) {
+for (const [index, demoAccount] of [unusedAccount, installmentAccount, paidAccount, rehearsalPaymentAccount].entries()) {
   await prisma.creditCondition.upsert({
     where: { accountId_version: { accountId: demoAccount.id, version: 1 } },
     update: {},
@@ -408,6 +421,22 @@ await operations.createCut({
   operatorUserId: operatorUser.id,
   idempotencyKey: 'demo-paid-cut-v1',
   cutAt: paidPurchase.assignedCutAt,
+});
+const rehearsalPurchase = await operations.createPurchase({
+  storeId: store.id,
+  accountId: rehearsalPaymentAccount.id,
+  operatorUserId: businessAdmin.id,
+  idempotencyKey: 'demo-rehearsal-payable-purchase-v1',
+  purchasedAt: '2026-09-20T10:00:00-05:00',
+  currency: 'PEN',
+  mode: 'END_OF_MONTH',
+  items: [{ productId: demoProduct.id, quantity: '1' }],
+});
+await operations.createCut({
+  storeId: store.id,
+  accountId: rehearsalPaymentAccount.id,
+  idempotencyKey: 'demo-rehearsal-payable-cut-v1',
+  cutAt: rehearsalPurchase.assignedCutAt,
 });
 const paidObligation = paidPurchase.obligations[0]!;
 await operations.createPayment({

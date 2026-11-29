@@ -127,6 +127,21 @@ integration('MariaDB integration', () => {
     })).resolves.toEqual({ role: 'OPERATOR', active: true });
   });
 
+  it('keeps a second independent overdue account available for payment practice', async () => {
+    const store = await prisma.store.findUniqueOrThrow({ where: { taxId: '20123456789' } });
+    const account = await prisma.creditAccount.findUniqueOrThrow({
+      where: { storeId_accountNumber: { storeId: store.id, accountNumber: 'CC-DEMO-ENSAYO' } },
+      include: { purchases: { include: { credit: { include: { obligations: true } } } }, cuts: true, payments: true },
+    });
+    expect(account.purchases).toHaveLength(1);
+    expect(account.purchases[0]!.credit!.obligations).toHaveLength(1);
+    expect(account.purchases[0]!.credit!.obligations[0]!.status).toBe('PENDING');
+    expect(account.cuts).toHaveLength(1);
+    expect(account.payments).toHaveLength(0);
+    const quote = await new BusinessService(prisma).getPaymentQuote(store.id, account.id, '2026-11-29T12:00:00-05:00');
+    expect(new Decimal(quote.amount).gt(0)).toBe(true);
+  });
+
   it('loads the deterministic payable demo without prepaying it', async () => {
     const store = await prisma.store.findUniqueOrThrow({ where: { taxId: '20123456789' } });
     const account = await prisma.creditAccount.findUniqueOrThrow({
