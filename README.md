@@ -6,6 +6,8 @@ CrediCuenta reúne en una sola aplicación la administración de clientes, produ
 
 > Proyecto académico full stack construido como monorepo con React, NestJS, Prisma y MariaDB.
 
+**Demostración publicada:** [Abrir CrediCuenta](https://credicuenta-web-angelo0309.onrender.com). Use únicamente datos ficticios; la disponibilidad depende de los servicios gratuitos de Render y Aiven.
+
 ## Contenido
 
 - [Funcionalidades principales](#funcionalidades-principales)
@@ -117,6 +119,10 @@ npm exec --workspace @credicuenta/api -- prisma db seed
 ```
 
 La semilla utiliza exclusivamente información ficticia para demostración.
+Incluye `CC-DEMO-PAGO` y `CC-DEMO-ENSAYO` para practicar el registro de pagos.
+En una base ya utilizada, `prisma db seed` también puede restablecer contraseñas
+y reactivar registros de demostración. Para añadir solo `CC-DEMO-ENSAYO`, consulte
+la [guía de despliegue](docs/DEPLOYMENT.md).
 
 ### 4. Iniciar la aplicación
 
@@ -148,11 +154,12 @@ Después de ejecutar la semilla local, están disponibles estas cuentas:
 | --- | --- |
 | Administrador de plataforma | `plataforma@credicuenta.test` |
 | Administrador del negocio | `negocio@credicuenta.test` |
+| Operador | `operador@credicuenta.test` |
 | Cliente | `cliente@credicuenta.test` |
 
-Contraseña común: `DemoSegura#2026`
-
-Estas credenciales son únicamente para datos ficticios y deben cambiarse fuera de la demostración académica.
+La contraseña de estas cuentas locales está definida en `apps/api/prisma/seed.ts`.
+Son credenciales de prueba públicas: cámbielas antes de permitir el uso del
+despliegue con datos que se quieran conservar.
 
 ## Verificación
 
@@ -171,7 +178,7 @@ Para probar el recorrido completo contra una base MariaDB local aislada:
 npm run test:integration:local
 ```
 
-Esta prueba prepara una base descartable, aplica migraciones, carga datos ficticios y valida autenticación, compras, cortes, pagos, portal del cliente, idempotencia y aislamiento entre tiendas. No debe apuntarse a Aiven ni a otra base con datos que se quieran conservar.
+Esta prueba usa una base local separada, aplica migraciones, carga datos ficticios y valida autenticación, compras, cortes, pagos, portal del cliente, idempotencia y aislamiento entre tiendas. Si la base de pruebas ya contiene tablas, el comando se detiene antes de vaciarla; solo se reinicia al establecer expresamente `CREDICUENTA_RESET_TEST_DB=1`. No debe apuntarse a Aiven ni a otra base con datos que se quieran conservar.
 
 Consulte [docs/TESTING.md](docs/TESTING.md) para conocer todos los escenarios y requisitos de pruebas.
 
