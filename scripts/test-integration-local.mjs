@@ -39,6 +39,10 @@ try {
   await connection.end();
 }
 
+if (testDatabase === decodeURIComponent(sourceUrl.pathname.slice(1))) {
+  throw new Error(`La base de pruebas ${testDatabase} coincide con DATABASE_URL; no se modificará.`);
+}
+
 const testConnection = await mariadb.createConnection({ ...connectionOptions, database: testDatabase });
 try {
   const tables = await testConnection.query('SHOW TABLES');
@@ -50,6 +54,9 @@ try {
     throw new Error(`La base \`${testDatabase}\` contiene tablas ajenas y no se modificará.`);
   }
   if (isExactCrediCuenta) {
+    if (process.env.CREDICUENTA_RESET_TEST_DB !== '1') {
+      throw new Error(`La base \`${testDatabase}\` ya existe. Para reiniciarla expresamente, establezca CREDICUENTA_RESET_TEST_DB=1.`);
+    }
     await testConnection.query('SET FOREIGN_KEY_CHECKS = 0');
     try {
       for (const table of names.filter((name) => name !== '_prisma_migrations')) {
